@@ -12,6 +12,8 @@ with Blender, Unity, Godot or any other Game Engine or 3D Modelling software. In
 to extend a 2D image into a 3D voxel grid without using any AI models so that your actual art is well preserved, but it also comes with 
 a downside, which is this method may not be very useful for complicated pixel art styles with varying depths.
 
+This repository builds as a pure-Go CLI named `voxelizer`. The only build dependency is Go. See [Command-line usage](#command-line-usage).
+
 The tree art in the image and video was taken for the demo from here: https://graphscriptdev.itch.io/plant-trees?download
 
 ## Modes
@@ -76,61 +78,72 @@ Any reasonable sized-voxel model is now editable, this can be useful for fixing 
 ## Download
 Checkout https://github.com/GazPrash/2d-to-3d-voxelizer/releases
 
-## Building
-This project is built using **Wails**. You will need to setup the following:
+## Command-line usage
 
-### 1. Prerequisites
-
-You will need **Go** (version 1.21+ recommended) and **Node.js** (with npm) installed on your system.
-
-On Linux distributions, you must install **GTK3** and **WebKit2GTK** development libraries before building; (**Windows** and **MacOS** users can skip to the next step).
-* **Debian / Ubuntu:**
-  ```bash
-  sudo apt update
-  sudo apt install -y libgtk-3-dev libwebkit2gtk-4.0-dev build-essential
-
-* **Arch Linux:**
-  ```bash
-  sudo pacman -Syu
-  sudo pacman -S --needed gtk3 webkit2gtk base-devel
-
-* **Fedora:**
-  ```bash
-  sudo dnf check-update
-  sudo dnf groupinstall "Development Tools"
-  sudo dnf install gtk3-devel webkit2gtk3-devel
-
-### 2. Install Wails CLI
-If you don't have the Wails CLI installed globally, install it via Go:
-```bash
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
-```
-**Make sure your go/bin directory is in your system's PATH.**
-
-### 3. Build the Application
-Clone the main repo, navigate to the project directory, and run the following command to compile the binary:
-```bash
-# Clone the repository
-git clone git@github.com:GazPrash/2d-to-3d-voxelizer.git 
-```
-and then;
+Build and run with Go 1.23 or newer. `frontend/` and `wails.json` are unused leftovers from the original desktop app and are not part of this build.
 
 ```bash
-cd 2d-to-3d-voxelizer
-wails build
+go build -o voxelizer .
 ```
-The compiled executable will be located in the build/bin/ directory.
 
-### 4. Development Mode
-To run the application in live-development mode (with hot-reloading for the frontend):
+On Windows, name the binary explicitly:
+
+```powershell
+go build -o voxelizer.exe .
+.\voxelizer.exe -input frames.png -mode quad -depth 1.5 -output character.obj
+```
+
+On Linux and macOS:
+
 ```bash
-wails dev
+./voxelizer -input frames.png -mode quad -depth 1.5 -output character.obj
 ```
 
-### 5. Logging
-We have an in built logger for debugging purposes and error tracking, browse to `backend/logger` and set:
-```go
-var DebugMode bool = true
+The command reads one PNG sprite sheet, calls the existing generator (`backend.ConvertTo3D`, then `backend.GenerateMesh`), and writes a Wavefront `.obj` plus a sibling `.mtl`. The `.obj` points at that material file with `mtllib <name>.mtl`.
+
+Exit status is `0` when the files are written, `2` when the command line is wrong, and `1` when the sheet or the generation fails. Errors are printed to stderr. Success prints the absolute output paths, the mode, the depth scale, and the face count to stdout.
+
+### Flags
+
+| Flag | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `-input` | yes | | Path to a PNG sprite sheet |
+| `-mode` | yes | | `quad`, `six`, `single`, or `dual` |
+| `-output` | no | `<input stem>.obj` in the current directory | `.obj` path. The `.mtl` is written next to it |
+| `-depth` | no | `1` for quad and six, `0.8` for single and dual | Z-axis scale of the finished mesh |
+| `-shape` | no | `rounded` | `rounded` or `flat`. Quad and six are forced flat by the generator |
+| `-steepness` | no | `0.55` | Rounded steepness curve (capsule power) |
+| `-thickness` | no | `2` | Rounded base thickness |
+| `-flat-depth` | no | `5` | Voxel depth for a flat single or dual sprite |
+| `-voxel-scale` | no | `1` | Voxel size. `1` is one pixel per voxel. Minimum `1` |
+| `-repeated` | no | off | Single mode: repeat the front sprite on the back |
+| `-biased` | no | off | Rounded single/dual: use the three bias scales |
+| `-bias-top` | no | `1` | Top depth multiplier |
+| `-bias-middle` | no | `1` | Middle depth multiplier |
+| `-bias-bottom` | no | `1` | Bottom depth multiplier |
+| `-debug` | no | off | Print generator logs |
+
+`-h` prints this usage text.
+
+### Sprite sheets
+
+Frames sit in one horizontal row and are equal width. The width is divisible by the frame count, the sheet is wider than it is tall, and both sides are at most 1024 pixels.
+
+- `quad`: 4 frames, order **Left, Front, Right, Back**
+- `six`: 6 frames, order **Left, Front, Right, Back, Top, Bottom**
+- `dual`: 2 frames, order **Front, Back**
+- `single`: one sprite
+
+Quad and six use the generator's flat extrusion of half a frame. `-depth` still scales that mesh on Z. Steepness, thickness, flat depth, and bias apply to single and dual.
+
+Demo sheet in this repo (128×32, four 32×32 frames):
+
+```bash
+./voxelizer -input demos/sci-Sheet-export.png -mode quad -depth 1.5 -output character.obj
+```
+
+```powershell
+.\voxelizer.exe -input demos\sci-Sheet-export.png -mode quad -depth 1.5 -output character.obj
 ```
 
 ## Upcoming (???) Features and Improvements
